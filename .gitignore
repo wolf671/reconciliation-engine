@@ -1,0 +1,12 @@
+# virtual environment
+.venv/
+# data and models never go into git
+data/
+models/
+# python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+# secrets
+.env
+*.egg-info/
