@@ -343,5 +343,3 @@ rebuilt every time. Three things survive a click:
 Accept and Reject use `on_click` callbacks. A callback runs before the rerun, so the page already shows
 the decision when it redraws.
 
-### Next step
-Phase 8: the FastAPI service.
