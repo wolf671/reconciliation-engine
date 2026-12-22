@@ -157,3 +157,25 @@ def test_export_and_read_check(tmp_path):
     result = read_checked(path)
     assert result["checked"] == 9 and result["agree"] == 8
     assert len(result["disagreements"]) == 1
+
+
+# ----------------------------------------------------------------- hints (v2)
+from recon.pairs import hinted_bank_text, pair_hints  # noqa: E402
+
+
+def test_pair_hints_values():
+    bank = {"amount": 1002.6, "date": "2026-03-04", "clean_text": "acme trading", "pair_text": "B"}
+    ledger = {"amount": 1000.0, "date": "2026-03-01", "clean_text": "acme trading private limited"}
+    assert pair_hints(bank, ledger) == "amount diff 0.26% (very close) | days apart 3 | name similarity 100"
+
+
+@pytest.mark.parametrize("a, b, word", [(500.0, 500.0, "same"), (100.0, 101.5, "close"), (100.0, 150.0, "different")])
+def test_pair_hints_amount_words(a, b, word):
+    hint = pair_hints({"amount": a, "date": None, "clean_text": "x"}, {"amount": b, "date": None, "clean_text": "y"})
+    assert f"({word})" in hint and "days apart unknown" in hint
+
+
+def test_hinted_bank_text_format():
+    bank = {"amount": 10.0, "date": "2026-01-01", "clean_text": "a", "pair_text": "amount 10.00 inr | ..."}
+    ledger = {"amount": 10.0, "date": "2026-01-01", "clean_text": "a"}
+    assert hinted_bank_text(bank, ledger).endswith(" || amount 10.00 inr | ...")

@@ -1,0 +1,7 @@
+# Light install: only what the review app needs (no model training, no torch).
+# Full install for all phases: requirements.txt
+pandas==3.1.2
+pyarrow==26.0.1
+rapidfuzz==3.14.7
+streamlit==1.68.0
+openpyxl==3.1.5

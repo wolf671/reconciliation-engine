@@ -38,6 +38,43 @@ def _pairs_frame(rows: list[dict]) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=PAIR_COLUMNS)
 
 
+def _amount_word(diff_pct: float, diff_abs: float) -> str:
+    """A plain word for how close two amounts are."""
+    if diff_abs <= 0.01:
+        return "same"
+    if diff_pct <= 0.5:
+        return "very close"
+    if diff_pct <= 2.0:
+        return "close"
+    return "different"
+
+
+def pair_hints(bank_row: dict | pd.Series, ledger_row: dict | pd.Series) -> str:
+    """Numbers the model cannot reliably compute from text, written as text.
+
+    Example: ``"amount diff 0.26% (very close) | days apart 0 | name similarity 100"``.
+    """
+    from rapidfuzz import fuzz
+
+    a, b = bank_row.get("amount"), ledger_row.get("amount")
+    if a is None or b is None or pd.isna(a) or pd.isna(b) or max(a, b) <= 0:
+        amount_part = "amount diff unknown"
+    else:
+        diff_abs = abs(a - b)
+        diff_pct = 100 * diff_abs / max(a, b)
+        amount_part = f"amount diff {diff_pct:.2f}% ({_amount_word(diff_pct, diff_abs)})"
+    d1, d2 = pd.to_datetime(bank_row.get("date"), errors="coerce"), pd.to_datetime(ledger_row.get("date"), errors="coerce")
+    days_part = "days apart unknown" if pd.isna(d1) or pd.isna(d2) else f"days apart {abs((d1 - d2).days)}"
+    n1, n2 = bank_row.get("clean_text") or "", ledger_row.get("clean_text") or ""
+    name = int(round(fuzz.token_set_ratio(n1, n2))) if n1 and n2 else 0
+    return f"{amount_part} | {days_part} | name similarity {name}"
+
+
+def hinted_bank_text(bank_row: dict | pd.Series, ledger_row: dict | pd.Series) -> str:
+    """The first text the model reads: hints, then ``||``, then the bank line's pair_text."""
+    return f"{pair_hints(bank_row, ledger_row)} || {bank_row['pair_text']}"
+
+
 def hard_negatives(bank: pd.DataFrame, ledger: pd.DataFrame, positives: pd.DataFrame,
                    rng: random.Random, k_min: int = 3, k_max: int = 5,
                    fallback: bool = True, bank_split: dict[str, str] | None = None,
@@ -81,11 +118,15 @@ def hard_negatives(bank: pd.DataFrame, ledger: pd.DataFrame, positives: pd.DataF
 
 def _linked_pairs(bank: pd.DataFrame, ledger: pd.DataFrame, links: pd.DataFrame, source: str,
                   group_of: dict[str, str]) -> list[dict]:
-    """Turn (txn_id, entry_id, label, kind) links into pair rows using each side's pair_text."""
-    b_text = bank.set_index("txn_id")["pair_text"]
-    l_text = ledger.set_index("entry_id")["pair_text"]
+    """Turn (txn_id, entry_id, label, kind) links into pair rows.
+
+    The bank side is ``hints || pair_text`` (see ``hinted_bank_text``); the ledger side is its pair_text.
+    """
+    b_rows = bank.set_index("txn_id", drop=False)
+    l_rows = ledger.set_index("entry_id", drop=False)
     return [{"pair_id": f"{source}:{r.txn_id}:{r.entry_id}", "group_id": group_of[r.txn_id], "source": source,
-             "kind": r.kind, "bank_text": b_text[r.txn_id], "ledger_text": l_text[r.entry_id], "label": int(r.label)}
+             "kind": r.kind, "bank_text": hinted_bank_text(b_rows.loc[r.txn_id], l_rows.loc[r.entry_id]),
+             "ledger_text": l_rows.at[r.entry_id, "pair_text"], "label": int(r.label)}
             for r in links.itertuples()]
 
 
